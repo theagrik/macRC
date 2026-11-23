@@ -1,0 +1,1060 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://macrc.local/protocol.schema.json",
+  "title": "macRC protocol v1",
+  "$ref": "#/$defs/Command",
+  "$defs": {
+    "Error": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "Interface": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "mac": {
+          "type": "string"
+        },
+        "broadcast": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "ip",
+        "mac",
+        "broadcast"
+      ],
+      "additionalProperties": false
+    },
+    "Network": {
+      "type": "object",
+      "properties": {
+        "hostname": {
+          "type": "string"
+        },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Interface"
+          }
+        }
+      },
+      "required": [
+        "hostname",
+        "interfaces"
+      ],
+      "additionalProperties": false
+    },
+    "Window": {
+      "type": "object",
+      "properties": {
+        "used_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "remaining_percent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "resets_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reset_estimated": {
+          "type": "boolean",
+          "description": "Relative provider label; reset timestamp has minute precision."
+        }
+      },
+      "required": [
+        "used_percent",
+        "remaining_percent",
+        "resets_at"
+      ],
+      "additionalProperties": false
+    },
+    "Quota": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "enum": [
+            "codex",
+            "antigravity"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "five_hour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "triggering": {
+          "type": "boolean"
+        },
+        "trigger_error": {
+          "type": "string"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuotaGroup"
+          }
+        }
+      },
+      "required": [
+        "provider",
+        "available",
+        "source",
+        "updated_at",
+        "five_hour",
+        "weekly",
+        "estimated",
+        "triggering"
+      ],
+      "additionalProperties": false
+    },
+    "Quotas": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Quota"
+      }
+    },
+    "Process": {
+      "type": "object",
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "cpu_percent": {
+          "type": "number"
+        },
+        "memory_mb": {
+          "type": "number"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "pid",
+        "name",
+        "cpu_percent",
+        "memory_mb",
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "Processes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Process"
+      }
+    },
+    "System": {
+      "type": "object",
+      "properties": {
+        "network": {
+          "$ref": "#/$defs/Network"
+        },
+        "battery_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "charging": {
+          "type": "string"
+        },
+        "thermal": {
+          "type": "string"
+        },
+        "soc_temperature_celsius": {
+          "type": "number",
+          "description": "Average of readable SoC or die temperature probes in degrees Celsius"
+        },
+        "cpu_percent": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_used_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "memory_total_gb": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uptime_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "top_processes": {
+          "$ref": "#/$defs/Processes"
+        },
+        "top_memory_processes": {
+          "$ref": "#/$defs/Processes"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "Device": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Hardware": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "locked",
+            "display_asleep",
+            "unknown"
+          ]
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "muted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "brightness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input_devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "output_devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "input_device": {
+          "type": "string"
+        },
+        "output_device": {
+          "type": "string"
+        },
+        "media": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "artist": {
+              "type": "string"
+            },
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        },
+        "accessibility": {
+          "type": "boolean"
+        },
+        "unlock_available": {
+          "type": "boolean"
+        },
+        "thermal": {
+          "type": "string"
+        },
+        "soc_temperature_celsius": {
+          "type": "number",
+          "description": "Average of readable SoC or die temperature probes in degrees Celsius"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "State": {
+      "type": "object",
+      "properties": {
+        "system": {
+          "$ref": "#/$defs/System"
+        },
+        "hardware": {
+          "$ref": "#/$defs/Hardware"
+        },
+        "quotas": {
+          "$ref": "#/$defs/Quotas"
+        }
+      },
+      "required": [
+        "system",
+        "hardware",
+        "quotas"
+      ],
+      "additionalProperties": false
+    },
+    "PairRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "os": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "identifier": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128
+        },
+        "commitment": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "os",
+        "identifier"
+      ],
+      "additionalProperties": false
+    },
+    "PairPending": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[0-9]{6}$"
+        },
+        "status": {
+          "enum": [
+            "committed",
+            "pending"
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "PairApproved": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "network": {
+          "$ref": "#/$defs/Network"
+        }
+      },
+      "required": [
+        "token",
+        "device_id",
+        "network"
+      ],
+      "additionalProperties": false
+    },
+    "Clipboard": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 32768,
+          "description": "Maximum 32768 UTF-8 bytes; the byte limit is enforced by the host."
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "Command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "move"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dx": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            },
+            "dy": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            },
+            "sensitivity": {
+              "type": "number",
+              "minimum": 0.1,
+              "maximum": 5
+            },
+            "acceleration": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 2
+            }
+          },
+          "required": [
+            "type",
+            "dx",
+            "dy"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "scroll"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "dx": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            },
+            "dy": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            }
+          },
+          "required": [
+            "type",
+            "dx",
+            "dy"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "click"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "button": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "button"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Maximum 4096 UTF-8 bytes."
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "key"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "key": {
+              "enum": [
+                "backspace",
+                "return",
+                "escape",
+                "c",
+                "v",
+                "w",
+                "q",
+                "space"
+              ]
+            },
+            "modifiers": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "enum": [
+                  "cmd",
+                  "shift",
+                  "alt",
+                  "ctrl"
+                ]
+              }
+            }
+          },
+          "required": [
+            "type",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "volume",
+                "brightness"
+              ]
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "mute"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "enabled"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "audio_device"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "direction": {
+              "enum": [
+                "input",
+                "output"
+              ]
+            },
+            "device": {
+              "type": "string",
+              "pattern": "^[0-9]{1,20}$"
+            }
+          },
+          "required": [
+            "type",
+            "direction",
+            "device"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "media"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "action": {
+              "enum": [
+                "play_pause",
+                "next",
+                "previous"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "power"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "action": {
+              "enum": [
+                "lock",
+                "unlock",
+                "sleep",
+                "wake",
+                "reboot",
+                "shutdown"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Ping": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ping"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "ClientFrame": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Command"
+        },
+        {
+          "$ref": "#/$defs/Ping"
+        }
+      ]
+    },
+    "ServerFrame": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "state"
+            },
+            "data": {
+              "$ref": "#/$defs/State"
+            }
+          },
+          "required": [
+            "type",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "quotas"
+            },
+            "data": {
+              "$ref": "#/$defs/Quotas"
+            }
+          },
+          "required": [
+            "type",
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "ack"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ok": {
+              "const": true
+            },
+            "data": {
+              "type": [
+                "object",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "ok"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "error"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "pong"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "QuotaGroup": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "five_hour": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weekly": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "five_hour",
+        "weekly"
+      ],
+      "additionalProperties": false
+    },
+    "PairProof": {
+      "type": "object",
+      "properties": {
+        "nonce": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "nonce"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

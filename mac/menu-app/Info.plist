@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.macrc.host</string>
+<key>CFBundleName</key><string>macRC</string>
+<key>CFBundleDisplayName</key><string>macRC</string>
+<key>CFBundleExecutable</key><string>macRCMenu</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSUIElement</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Advertise this Mac to your paired remote controls.</string>
+<key>NSBonjourServices</key><array><string>_macrc._tcp</string></array>
+<key>NSAppleEventsUsageDescription</key><string>Read the current track from Music when enabled and run requested restart and shutdown commands.</string>
+</dict></plist>

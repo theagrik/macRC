@@ -1,0 +1,641 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "macRC",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://{host}:{port}",
+      "variables": {
+        "host": {
+          "default": "127.0.0.1"
+        },
+        "port": {
+          "default": "8443"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "Bearer": []
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Host reachable"
+          }
+        }
+      }
+    },
+    "/api/v1/pair": {
+      "post": {
+        "operationId": "requestPairing",
+        "responses": {
+          "202": {
+            "description": "Pairing started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/PairPending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identity or commitment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Pairing busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "protocol.schema.json#/$defs/PairRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pair/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "pollPairing",
+        "responses": {
+          "200": {
+            "description": "One-use pairing credential and interfaces",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/PairApproved"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Waiting for verification or approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/PairPending"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Pairing declined",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pairing expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Credential could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/v1/pair/{id}/verify": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "verifyPairing",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "protocol.schema.json#/$defs/PairProof"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Proof verified and Mac approval requested",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/PairPending"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid nonce",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Commitment mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pairing expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/state": {
+      "get": {
+        "operationId": "readState",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/State"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/processes": {
+      "get": {
+        "operationId": "listProcesses",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Processes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "cpu",
+                "memory"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/processes/{pid}/kill": {
+      "parameters": [
+        {
+          "name": "pid",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      ],
+      "post": {
+        "operationId": "terminateProcess",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "force": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "force"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signal delivered"
+          },
+          "403": {
+            "description": "Protected or foreign process",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Reuse on address failover. Duplicate commands replay their response for two minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/clipboard": {
+      "get": {
+        "operationId": "pullClipboard",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Clipboard"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "pushClipboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "protocol.schema.json#/$defs/Clipboard"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Clipboard updated"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Reuse on address failover. Duplicate commands replay their response for two minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/command": {
+      "post": {
+        "operationId": "sendCommand",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "protocol.schema.json#/$defs/Command"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Command acknowledged"
+          },
+          "422": {
+            "description": "Invalid or unsupported command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Reuse on address failover. Duplicate commands replay their response for two minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/quotas": {
+      "get": {
+        "operationId": "readQuotas",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Quotas"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or revoked credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unsupported action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/quotas/refresh": {
+      "post": {
+        "operationId": "refreshQuotas",
+        "responses": {
+          "202": {
+            "description": "Refresh queued; observe quota events"
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Reuse on address failover. Duplicate commands replay their response for two minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/quotas/{provider}/start": {
+      "parameters": [
+        {
+          "name": "provider",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "enum": [
+              "codex",
+              "antigravity"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "operationId": "startQuotaWindow",
+        "responses": {
+          "202": {
+            "description": "Trigger queued; poll quotas or observe events for triggering/trigger_error/started_at/expires_at"
+          },
+          "409": {
+            "description": "Provider unknown or trigger already running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "protocol.schema.json#/$defs/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-Request-ID",
+            "in": "header",
+            "description": "Reuse on address failover. Duplicate commands replay their response for two minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,128}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/ws": {
+      "get": {
+        "operationId": "connectWebSocket",
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade. ClientFrame and ServerFrame schemas are in protocol.schema.json."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,118 @@
+name: Build macRC
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS host
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      GOCACHE: ${{ github.workspace }}/.cache/go-build
+      GOMODCACHE: ${{ github.workspace }}/.cache/go-mod
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: mac/daemon/go.sum
+      - name: Test the Go and Swift code
+        run: scripts/verify-safe.sh --apple-only
+      - name: Build and package the Apple Silicon host
+        run: |
+          make -C mac
+          codesign --verify --deep --strict mac/build/macRC.app
+          mkdir -p "$RUNNER_TEMP/macrc-artifacts"
+          ditto -c -k --keepParent mac/build/macRC.app "$RUNNER_TEMP/macrc-artifacts/macRC-macOS-arm64.zip"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macRC-macOS-arm64
+          path: ${{ runner.temp }}/macrc-artifacts/macRC-macOS-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  ios:
+    name: iOS app and widgets
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: brew install xcodegen
+      - name: Build the Simulator app
+        run: scripts/build-ios.sh
+      - name: Build the unsigned device app
+        run: |
+          xcodebuild -project ios/macRC.xcodeproj -scheme macRC -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build/DeviceDerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Package both iOS builds
+        run: |
+          mkdir -p "$RUNNER_TEMP/macrc-artifacts"
+          ditto -c -k --keepParent ios/build/DerivedData/Build/Products/Debug-iphonesimulator/macRC.app \
+            "$RUNNER_TEMP/macrc-artifacts/macRC-iOS-Simulator.zip"
+          ditto -c -k --keepParent ios/build/DeviceDerivedData/Build/Products/Debug-iphoneos/macRC.app \
+            "$RUNNER_TEMP/macrc-artifacts/macRC-iOS-unsigned.zip"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macRC-iOS
+          path: ${{ runner.temp }}/macrc-artifacts/macRC-iOS-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  android:
+    name: Android app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
+      - name: Install the Android SDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdkmanager" --licenses < <(yes) > /dev/null
+          "$sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Check the Gradle wrapper
+        run: |
+          echo "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  android/gradle/wrapper/gradle-wrapper.jar" \
+            | sha256sum --check
+      - name: Build, test and lint the debug APK
+        run: android/gradlew -p android --no-daemon assembleDebug testDebugUnitTest lintDebug
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: macRC-Android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
