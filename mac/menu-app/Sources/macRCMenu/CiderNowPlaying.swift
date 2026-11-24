@@ -25,15 +25,26 @@ final class CiderNowPlaying: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     guard status == errSecSuccess || status == errSecItemNotFound else { throw bridgeError("Cannot remove Cider token") }
     UserDefaults.standard.set(false, forKey: "ciderMetadataEnabled")
   }
-  @MainActor private static func token() -> String? {
-    guard UserDefaults.standard.bool(forKey: "ciderMetadataEnabled") else { return nil }
+  @MainActor private static func token(allowKeychainPrompt: Bool) throws -> String {
     var item = query
     item[kSecReturnData as String] = true
     item[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
-    guard HostKeychain.copyWithoutPrompt(item, result: &result) == errSecSuccess,
-      let data = result as? Data else { return nil }
-    return String(data: data, encoding: .utf8)
+    let status = allowKeychainPrompt
+      ? SecItemCopyMatching(item as CFDictionary, &result)
+      : HostKeychain.copyWithoutPrompt(item, result: &result)
+    switch status {
+    case errSecSuccess:
+      guard let data = result as? Data, let token = String(data: data, encoding: .utf8),
+        !token.isEmpty else { throw bridgeError("The saved Cider token could not be read. Save it again.") }
+      return token
+    case errSecItemNotFound:
+      throw bridgeError("No Cider API token is saved.")
+    case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled:
+      throw bridgeError("macRC needs Keychain access to the saved Cider token. Check the connection and choose Always Allow if macOS asks.")
+    default:
+      throw bridgeError("Could not read the saved Cider token from Keychain (\(status)).")
+    }
   }
   func urlSession(_ session: URLSession, task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
@@ -48,8 +59,8 @@ final class CiderNowPlaying: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     return ["title": String((info["name"] as? String ?? "").prefix(4096)),
             "artist": String((info["artistName"] as? String ?? "").prefix(4096)), "playing": playing]
   }
-  func read() async throws -> [String: Any]? {
-    guard let token = await Self.token() else { return nil }
+  func read(allowKeychainPrompt: Bool = false) async throws -> [String: Any] {
+    let token = try await Self.token(allowKeychainPrompt: allowKeychainPrompt)
     let configuration = URLSessionConfiguration.ephemeral
     configuration.timeoutIntervalForRequest = 1.5
     configuration.timeoutIntervalForResource = 3
@@ -59,9 +70,20 @@ final class CiderNowPlaying: NSObject, URLSessionTaskDelegate, @unchecked Sendab
     @Sendable func get(_ path: String) async throws -> Data {
       var request = URLRequest(url: URL(string: "http://127.0.0.1:10767/api/v1/playback/" + path)!)
       request.setValue(token, forHTTPHeaderField: "apptoken")
-      let (data, response) = try await session.data(for: request)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw bridgeError("Cider access unavailable; check its API token") }
-      return data
+      do {
+        let (data, response) = try await session.data(for: request)
+        switch (response as? HTTPURLResponse)?.statusCode {
+        case 200: return data
+        case 401, 403:
+          throw bridgeError("Cider rejected the saved API token. Check its playback access in Cider’s Connectivity settings.")
+        case let status?:
+          throw bridgeError("Cider’s playback API returned HTTP \(status).")
+        case nil:
+          throw bridgeError("Cider’s playback API returned an invalid response.")
+        }
+      } catch let error as URLError where error.code != .cancelled {
+        throw bridgeError("Could not reach Cider’s local API. Open Cider and check its Connectivity settings.")
+      }
     }
     async let track = get("now-playing")
     async let playback = get("is-playing")

@@ -52,7 +52,7 @@ import AppKit
           }.value
           musicInfo = track
         }
-        if useCider && musicInfo?.playing != true {
+        if UserDefaults.standard.bool(forKey: "ciderMetadataEnabled") && musicInfo?.playing != true {
           ciderInfo = try? await cider.read()
         }
       }
@@ -77,9 +77,12 @@ import AppKit
     UserDefaults.standard.set(true, forKey: AppleMusicNowPlaying.preferenceKey)
     fallbackReadAt = .now - .seconds(2)
   }
-  func verifyCider() async throws {
-    ciderInfo = try await cider.read()
-    guard ciderInfo != nil else { throw bridgeError("Cider token is not configured") }
+  func verifyCider() async throws -> String {
+    let state = try await cider.read(allowKeychainPrompt: true)
+    ciderInfo = state
+    if state["playing"] as? Bool == true { return "Connected to Cider. Playback is active." }
+    if (state["title"] as? String)?.isEmpty == false { return "Connected to Cider. Playback is paused." }
+    return "Connected to Cider. No track is loaded."
   }
   func command(_ action: String) throws {
     let keys: [String: Int] = ["play_pause": 16, "next": 17, "previous": 18]

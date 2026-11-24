@@ -270,6 +270,8 @@ struct HostSettings: View {
   @State private var password = ""
   @State private var ciderToken = ""
   @AppStorage("ciderMetadataEnabled") private var ciderEnabled = false
+  @State private var checkingCiderConnection = false
+  @State private var ciderConnectionMessage: String?
   @AppStorage(AppleMusicNowPlaying.preferenceKey) private var appleMusicEnabled = false
   @State private var requestingMusicAccess = false
   @State private var musicAccessError: String?
@@ -335,19 +337,36 @@ struct HostSettings: View {
       }
       Section("Cider Now Playing · optional") {
         Toggle("Use Cider when macOS has no track title", isOn: $ciderEnabled)
+          .onChange(of: ciderEnabled) { if !$0 { ciderConnectionMessage = nil } }
+          .disabled(checkingCiderConnection)
         Text("If macOS does not expose Now Playing, create a Cider external-application token with playback-read access. It stays in this Mac’s Keychain and is sent only to Cider on localhost.").font(.caption)
         SecureField("Cider API token", text: $ciderToken)
         HStack {
           Button("Save Cider token") {
-            Task {
-              do { try CiderNowPlaying.saveToken(ciderToken); ciderToken = ""; try await host.media.verifyCider(); host.message = "Cider metadata verified" }
-              catch { ciderToken = ""; host.message = error.localizedDescription }
+            defer { ciderToken = "" }
+            do {
+              try CiderNowPlaying.saveToken(ciderToken)
+              checkCiderConnection()
+            } catch {
+              ciderConnectionMessage = error.localizedDescription
             }
-          }
+          }.disabled(checkingCiderConnection || ciderToken.isEmpty)
+          Button("Check Cider connection") { checkCiderConnection() }
+            .disabled(checkingCiderConnection || !ciderEnabled)
           Button("Remove Cider token") {
-            do { try CiderNowPlaying.removeToken(); ciderToken = ""; host.message = "Cider metadata disabled" }
-            catch { host.message = error.localizedDescription }
-          }
+            do {
+              try CiderNowPlaying.removeToken()
+              ciderToken = ""
+              ciderConnectionMessage = nil
+            } catch {
+              ciderConnectionMessage = error.localizedDescription
+            }
+          }.disabled(checkingCiderConnection)
+        }
+        if checkingCiderConnection {
+          ProgressView("Checking Cider connection…")
+        } else if let ciderConnectionMessage {
+          Text(ciderConnectionMessage).font(.caption).foregroundStyle(.secondary)
         }
       }
       Section("Remote unlock · optional") {
@@ -376,6 +395,18 @@ struct HostSettings: View {
     }.formStyle(.grouped).padding().onDisappear { host.newToken = ""; ciderToken = "" }.task {
       host.start()
       await host.refresh()
+    }
+  }
+
+  private func checkCiderConnection() {
+    checkingCiderConnection = true
+    Task {
+      defer { checkingCiderConnection = false }
+      do {
+        ciderConnectionMessage = try await host.media.verifyCider()
+      } catch {
+        ciderConnectionMessage = error.localizedDescription
+      }
     }
   }
 }
