@@ -16,6 +16,8 @@ swiftc -module-cache-path "$CLANG_MODULE_CACHE_PATH" mac/checks/CiderChecks.swif
 .cache/cider-checks
 swiftc -module-cache-path "$CLANG_MODULE_CACHE_PATH" mac/checks/ScrollChecks.swift mac/menu-app/Sources/macRCMenu/ScrollAccumulator.swift -o .cache/scroll-checks
 .cache/scroll-checks
+swiftc -module-cache-path "$CLANG_MODULE_CACHE_PATH" ios/InputChecks/ScrollMomentumChecks.swift ios/macRC/Views/ScrollMomentum.swift -o .cache/ios-momentum-checks
+.cache/ios-momentum-checks
 swiftc -frontend -parse ios/macRC/App/*.swift ios/macRC/Network/*.swift ios/macRC/Views/*.swift ios/macRCWidgets/*.swift
 ruby -ryaml -e 'YAML.load_file("ios/project.yml"); puts "iOS project YAML parsed"'
 python3 -m json.tool docs/protocol.schema.json >/dev/null

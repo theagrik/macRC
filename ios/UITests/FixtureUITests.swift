@@ -373,7 +373,17 @@ final class FixtureUITests: XCTestCase {
     XCTAssertTrue(app.staticTexts["AI QUOTA CENTER"].waitForExistence(timeout: 5))
     app.tabBars.buttons["Trackpad"].tap()
     XCTAssertTrue(app.staticTexts["One finger to move\nTwo fingers to scroll"].waitForExistence(timeout: 5))
-    // No gestures, keyboard, clipboard, wake or hardware commands are invoked.
+    let keyboardButton = app.buttons["trackpad.keyboard"]
+    let keyboard = app.keyboards.firstMatch
+    keyboardButton.tap()
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 6))
+    XCTAssertEqual(keyboardButton.label, "Hide keyboard")
+    XCTAssertTrue(keyboardButton.isHittable)
+    keyboardButton.tap()
+    let gone = NSPredicate(format: "exists == false")
+    wait(for: [expectation(for: gone, evaluatedWith: keyboard)], timeout: 6)
+    XCTAssertEqual(keyboardButton.label, "Keyboard")
+    // No text is typed through the forwarding field or sent to the host.
     app.terminate()
     app.launch()
     XCTAssertTrue(app.tabBars.buttons["Dashboard"].waitForExistence(timeout: 15), "Pairing credentials must survive app relaunch")

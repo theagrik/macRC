@@ -31,6 +31,11 @@ final class TrackpadHaptics {
 }
 final class TouchSurface: UIView {
   var send: ([String: Any]) -> Void = { _ in }
+  var enabled = true {
+    didSet {
+      if !enabled { cancelGesture() }
+    }
+  }
   var sensitivity = 1.0
   var acceleration = 0.15
   private let haptics = TrackpadHaptics()
@@ -41,6 +46,40 @@ final class TouchSurface: UIView {
   private var hold: DispatchWorkItem?
   private var held = false
   private var scrollDistance: CGFloat = 0
+  private var didScroll = false
+  private var momentum = ScrollMomentum()
+  private var glideTask: Task<Void, Never>?
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil { cancelGesture() }
+  }
+
+  private func cancelGesture() {
+    glideTask?.cancel()
+    hold?.cancel()
+    last = nil
+    maxTouches = 0
+    held = false
+    didScroll = false
+  }
+
+  private func startGlide(_ initial: ScrollMomentum.Glide) {
+    glideTask?.cancel()
+    glideTask = Task { @MainActor [weak self] in
+      var glide = initial
+      var previous = ProcessInfo.processInfo.systemUptime
+      while !Task.isCancelled {
+        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        guard let self, self.enabled, self.window != nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // A suspended or blocked UI must not send a catch-up jump.
+        guard now - previous < 0.08, let delta = glide.step(elapsed: now - previous) else { return }
+        previous = now
+        self.send(["type": "scroll", "dx": delta.x, "dy": delta.y])
+      }
+    }
+  }
   override init(frame: CGRect) {
     super.init(frame: frame)
     isMultipleTouchEnabled = true
@@ -56,6 +95,9 @@ final class TouchSurface: UIView {
       y: p.map(\.y).reduce(0, +) / CGFloat(max(1, p.count)))
   }
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    guard enabled else { return }
+    glideTask?.cancel()
+    if let timestamp = event?.timestamp { momentum.reset(at: timestamp) }
     let all = (event?.allTouches ?? touches).filter {
       $0.view === self && $0.phase != .ended && $0.phase != .cancelled
     }
@@ -65,11 +107,12 @@ final class TouchSurface: UIView {
       scrollDistance = 0
       maxTouches = 0
       held = false
+      didScroll = false
     }
     maxTouches = max(maxTouches, all.count)
     last = centroid(all)
     hold?.cancel()
-    if all.count == 1 {
+    if all.count == 1 && !didScroll {
       let item = DispatchWorkItem { [weak self] in
         guard let self, self.distance < 7 else { return }
         self.held = true
@@ -81,6 +124,7 @@ final class TouchSurface: UIView {
     }
   }
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    guard enabled else { return }
     let all = (event?.allTouches ?? touches).filter {
       $0.view === self && $0.phase != .ended && $0.phase != .cancelled
     }
@@ -94,13 +138,17 @@ final class TouchSurface: UIView {
     if distance > 7 { hold?.cancel() }
     maxTouches = max(maxTouches, all.count)
     if all.count >= 2 {
+      if let timestamp = event?.timestamp {
+        momentum.record(dx: Double(dx), dy: Double(dy), at: timestamp)
+      }
+      didScroll = didScroll || distance >= 7
       send(["type": "scroll", "dx": Double(dx), "dy": Double(dy)])
       scrollDistance += hypot(dx, dy)
       if scrollDistance >= 36 {
         haptics.tick()
         scrollDistance.formTruncatingRemainder(dividingBy: 36)
       }
-    } else if !held {
+    } else if !held && !didScroll {
       send([
         "type": "move", "dx": Double(dx), "dy": Double(dy), "sensitivity": sensitivity,
         "acceleration": acceleration,
@@ -109,6 +157,7 @@ final class TouchSurface: UIView {
   }
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
     hold?.cancel()
+    guard enabled else { return }
     let remaining = (event?.allTouches ?? []).filter {
       $0.view === self && $0.phase != .ended && $0.phase != .cancelled
     }
@@ -120,30 +169,51 @@ final class TouchSurface: UIView {
       let right = maxTouches >= 2
       send(["type": "click", "button": right ? "right" : "left"])
       haptics.tick(heavy: right)
+    } else if didScroll, let timestamp = event?.timestamp, let glide = momentum.glide(at: timestamp) {
+      startGlide(glide)
     }
     last = nil
     maxTouches = 0
   }
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-    hold?.cancel()
-    last = nil
-    held = false
-    maxTouches = 0
+    cancelGesture()
   }
 }
 struct TrackpadSurface: UIViewRepresentable {
+  let enabled: Bool
   let sensitivity: Double
   let acceleration: Double
   let send: ([String: Any]) -> Void
   func makeUIView(context: Context) -> TouchSurface { TouchSurface() }
   func updateUIView(_ view: TouchSurface, context: Context) {
+    view.enabled = enabled
     view.send = send
     view.sensitivity = sensitivity
     view.acceleration = acceleration
   }
+  static func dismantleUIView(_ view: TouchSurface, coordinator: ()) { view.enabled = false }
 }
 final class ForwardingField: UIView, UIKeyInput {
   var forward: ([String: Any]) -> Void = { _ in }
+  var keyboardRequested = false {
+    didSet { updateResponder() }
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    updateResponder()
+  }
+
+  private func updateResponder() {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      if self.keyboardRequested && self.window != nil {
+        if !self.isFirstResponder { self.becomeFirstResponder() }
+      } else if self.isFirstResponder {
+        self.resignFirstResponder()
+      }
+    }
+  }
   var hasText: Bool { true }
   override var canBecomeFirstResponder: Bool { true }
   var autocorrectionType: UITextAutocorrectionType = .no
@@ -168,13 +238,10 @@ struct RemoteKeyboard: UIViewRepresentable {
   }
   func updateUIView(_ view: ForwardingField, context: Context) {
     view.forward = send
-    DispatchQueue.main.async {
-      if active {
-        if !view.isFirstResponder { view.becomeFirstResponder() }
-      } else {
-        view.resignFirstResponder()
-      }
-    }
+    view.keyboardRequested = active
+  }
+  static func dismantleUIView(_ view: ForwardingField, coordinator: ()) {
+    view.keyboardRequested = false
   }
 }
 struct TrackpadView: View {
@@ -182,6 +249,7 @@ struct TrackpadView: View {
   @AppStorage("trackpadSensitivity") private var sensitivity = 1.0
   @AppStorage("trackpadAcceleration") private var acceleration = 0.15
   @State private var keyboard = false
+  @State private var visible = false
   var body: some View {
     NavigationStack {
       VStack(spacing: 14) {
@@ -192,20 +260,22 @@ struct TrackpadView: View {
           Button {
             keyboard.toggle()
           } label: {
-            Label("Keyboard", systemImage: keyboard ? "keyboard.chevron.compact.down" : "keyboard")
-          }
+            Label(keyboard ? "Hide keyboard" : "Keyboard", systemImage: keyboard ? "keyboard.chevron.compact.down" : "keyboard")
+          }.accessibilityIdentifier("trackpad.keyboard")
         }
         ZStack {
           RoundedRectangle(cornerRadius: 28).fill(Color(uiColor: .secondarySystemBackground))
-          VStack(spacing: 14) {
-            Image(systemName: "hand.draw").font(.system(size: 48))
-            Text("One finger to move\nTwo fingers to scroll").multilineTextAlignment(.center)
-            Text("Tap to click · Hold for right click").font(.caption)
-          }.foregroundStyle(.secondary).allowsHitTesting(false)
-          TrackpadSurface(sensitivity: sensitivity, acceleration: acceleration) { c in
+          if !keyboard {
+            VStack(spacing: 14) {
+              Image(systemName: "hand.draw").font(.system(size: 48))
+              Text("One finger to move\nTwo fingers to scroll").multilineTextAlignment(.center)
+              Text("Tap to click · Hold for right click").font(.caption)
+            }.foregroundStyle(.secondary).allowsHitTesting(false)
+          }
+          TrackpadSurface(enabled: visible && client.online, sensitivity: sensitivity, acceleration: acceleration) { c in
             if client.online { client.command(c) }
           }.clipShape(RoundedRectangle(cornerRadius: 28))
-        }.frame(minHeight: 220)
+        }.frame(minHeight: keyboard ? 64 : 220)
         HStack {
           Button("Left click") { client.command(["type": "click", "button": "left"]) }
           Spacer()
@@ -221,35 +291,43 @@ struct TrackpadView: View {
             shortcut("⌘ Space", "space")
           }
         }.buttonStyle(.bordered)
-        HStack {
-          Text("Sensitivity").font(.caption)
-          Slider(value: $sensitivity, in: 0.1...5)
-          Text(String(format: "%.1f×", sensitivity)).font(.caption).monospacedDigit()
-        }
-        HStack {
-          Text("Acceleration").font(.caption)
-          Slider(value: $acceleration, in: 0...2)
-        }
-        HStack {
-          Button("Push clipboard") {
-            if let text = UIPasteboard.general.string {
-              Task { await client.action("clipboard", body: ["text": text]) }
-            }
+        if !keyboard {
+          HStack {
+            Text("Sensitivity").font(.caption)
+            Slider(value: $sensitivity, in: 0.1...5)
+            Text(String(format: "%.1f×", sensitivity)).font(.caption).monospacedDigit()
           }
-          Spacer()
-          Button("Pull clipboard") {
-            Task {
-              do {
-                let (b, _) = try await client.request("clipboard")
-                let obj = try JSONSerialization.jsonObject(with: b) as? [String: Any]
-                UIPasteboard.general.string = obj?["text"] as? String
-              } catch { client.error = error.localizedDescription }
-            }
+          HStack {
+            Text("Acceleration").font(.caption)
+            Slider(value: $acceleration, in: 0...2)
           }
-        }.font(.caption)
+          HStack {
+            Button("Push clipboard") {
+              if let text = UIPasteboard.general.string {
+                Task { await client.action("clipboard", body: ["text": text]) }
+              }
+            }
+            Spacer()
+            Button("Pull clipboard") {
+              Task {
+                do {
+                  let (b, _) = try await client.request("clipboard")
+                  let obj = try JSONSerialization.jsonObject(with: b) as? [String: Any]
+                  UIPasteboard.general.string = obj?["text"] as? String
+                } catch { client.error = error.localizedDescription }
+              }
+            }
+          }.font(.caption)
+        }
         RemoteKeyboard(active: keyboard, send: { client.command($0) }).frame(width: 1, height: 1)
         if !client.error.isEmpty { Text(client.error).font(.caption).foregroundStyle(.orange) }
-      }.padding().navigationTitle("Trackpad").onDisappear { keyboard = false }
+      }.padding().navigationTitle("Trackpad")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { visible = true }
+        .onDisappear { visible = false; keyboard = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+          keyboard = false
+        }
     }
   }
   private func shortcut(_ title: String, _ key: String, _ modifiers: [String] = ["cmd"])
